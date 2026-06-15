@@ -30,7 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = subcommands.add_parser("serve", help="Start the local browser UI")
     serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--port", type=int, default=8501)
 
     subcommands.add_parser("stats", help="Show knowledge-base statistics")
     subcommands.add_parser("reset", help="Delete the local knowledge-base index")
@@ -88,4 +88,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))
-

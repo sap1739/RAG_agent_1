@@ -9,7 +9,7 @@ LocalRAG is a fully local knowledge-base and test-case generation framework. It 
 - Retrieves relevant context with a hybrid BM25 plus hashed TF-IDF vector search.
 - Answers questions with source-grounded, extractive reasoning.
 - Generates functional, negative, boundary, integration, and compliance-oriented test cases.
-- Exposes both a CLI and a lightweight browser UI.
+- Exposes both a CLI and a Streamlit browser workbench.
 
 ## Why no external model?
 
@@ -20,16 +20,20 @@ The project intentionally avoids external APIs and model downloads. The built-in
 Requires Python 3.10+.
 
 ```bash
+pip install -r requirements.txt
+```
+
+```bash
 python -m localrag.cli ingest examples
 python -m localrag.cli ask "What are the main login requirements?"
 python -m localrag.cli generate "Generate test cases for login and account lockout"
-python -m localrag.cli serve --port 8000
+python -m localrag.cli serve --port 8501
 ```
 
 Then open:
 
 ```text
-http://127.0.0.1:8000
+http://127.0.0.1:8501
 ```
 
 ## CLI
@@ -51,23 +55,24 @@ python -m localrag.cli generate "Generate regression tests for checkout" --forma
 python -m localrag.cli reset
 ```
 
-## Web UI
+## Streamlit UI
 
 ```bash
-python -m localrag.cli serve --host 127.0.0.1 --port 8000
+python -m localrag.cli serve --host 127.0.0.1 --port 8501
 ```
 
-The web UI lets you upload files, ask questions, and generate test cases from the indexed knowledge base.
+The Streamlit workbench lets you upload files, inspect indexed documents, ask source-backed questions, search retrieved evidence, generate organized test cases, filter by priority/category, and download CSV or Markdown outputs.
 
 ## Repository layout
 
 ```text
 localrag/
-  app.py        # Local web app
+  app.py        # Streamlit launcher used by the CLI
   cli.py        # Command-line interface
   index.py      # Persistent knowledge base and retrieval
   local_llm.py  # Local answer and test generation engine
   parsers.py    # File text extraction
+  streamlit_app.py # Streamlit workbench
   text.py       # Tokenization, chunking, similarity helpers
 examples/
   sample_requirements.md
@@ -81,4 +86,3 @@ tests/
 - The basic PDF extractor is intentionally dependency-free and works best for simple text PDFs. For complex scanned PDFs, convert OCR text to `.txt` or `.md` before ingestion.
 - All data remains in the local filesystem.
 - Generated test cases are drafts that should be reviewed by QA leads before execution.
-
