@@ -25,6 +25,16 @@ def run_server(*, host: str, port: int, store_dir: Path) -> None:
         "true",
         "--browser.gatherUsageStats",
         "false",
+        "--theme.base",
+        "light",
+        "--theme.primaryColor",
+        "#E31937",
+        "--theme.backgroundColor",
+        "#f6f7f9",
+        "--theme.secondaryBackgroundColor",
+        "#ffffff",
+        "--theme.textColor",
+        "#151515",
     ]
     print(f"LocalRAG Streamlit UI running at http://{host}:{port}")
     raise SystemExit(subprocess.run(command, env=environment, check=False).returncode)

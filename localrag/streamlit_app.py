@@ -23,8 +23,18 @@ st.set_page_config(
 
 def main() -> None:
     inject_styles()
-    st.title("LocalRAG Test Case Generator")
-    st.caption("Local knowledge-base Q&A and structured test-case generation. No external model calls.")
+    st.markdown(
+        """
+        <div class="hero">
+          <div>
+            <div class="eyebrow">Local QA Intelligence Workbench</div>
+            <h1>LocalRAG Test Case Generator</h1>
+            <p>Source-backed requirement Q&A and organized test-case generation. Runs locally without external model calls.</p>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     render_sidebar()
     ask_tab, generate_tab, kb_tab = st.tabs(["Ask", "Generate Test Cases", "Knowledge Base"])
@@ -42,53 +52,64 @@ def main() -> None:
 def render_sidebar() -> None:
     knowledge_base = kb()
     stats = knowledge_base.stats()
+    documents = document_rows(knowledge_base)
 
-    st.sidebar.header("Knowledge Base")
-    left, right = st.sidebar.columns(2)
-    left.metric("Documents", stats["documents"])
-    right.metric("Chunks", stats["chunks"])
-    left.metric("Terms", stats["terms"])
-    right.metric("Avg words", stats["average_chunk_length"])
+    st.sidebar.markdown('<div class="sidebar-title">Knowledge Base</div>', unsafe_allow_html=True)
+    st.sidebar.caption("Manage local documents and index health.")
+    st.sidebar.markdown(
+        f"""
+        <div class="kb-grid">
+          <div class="kb-stat"><span>Documents</span><strong>{stats["documents"]}</strong></div>
+          <div class="kb-stat"><span>Chunks</span><strong>{stats["chunks"]}</strong></div>
+          <div class="kb-stat"><span>Terms</span><strong>{stats["terms"]}</strong></div>
+          <div class="kb-stat"><span>Avg words</span><strong>{stats["average_chunk_length"]}</strong></div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    st.sidebar.divider()
-    st.sidebar.subheader("Ingest Files")
+    st.sidebar.markdown('<div class="section-label">Ingest files</div>', unsafe_allow_html=True)
     uploaded_files = st.sidebar.file_uploader(
         "Requirement docs, test strategy, test plan, templates",
         accept_multiple_files=True,
         type=sorted(extension.lstrip(".") for extension in SUPPORTED_EXTENSIONS),
+        label_visibility="collapsed",
     )
-    ingest_clicked = st.sidebar.button("Ingest selected files", use_container_width=True)
+    st.sidebar.caption("Supported: txt, md, csv, json, html, docx, basic pdf.")
+    ingest_clicked = st.sidebar.button("Ingest selected files", type="primary", use_container_width=True)
     if ingest_clicked:
         documents = ingest_uploads(uploaded_files or [])
         st.sidebar.success(f"Ingested {len(documents)} document(s).")
         st.rerun()
 
-    if st.sidebar.button("Reset knowledge base", use_container_width=True):
-        knowledge_base.reset()
-        st.sidebar.warning("Knowledge base reset.")
-        st.rerun()
-
-    st.sidebar.divider()
-    st.sidebar.subheader("Documents")
-    documents = document_rows(knowledge_base)
+    st.sidebar.markdown('<div class="section-label">Indexed documents</div>', unsafe_allow_html=True)
     if documents:
         for document in documents[:12]:
-            with st.sidebar.expander(document["title"], expanded=False):
-                st.write(f"Characters: {document['characters']:,}")
-                st.code(document["source"], language=None)
+            with st.sidebar.container(border=True):
+                st.markdown(f"**{shorten_text(str(document['title']), 42)}**")
+                st.caption(f"{int(document['characters']):,} characters")
+        if len(documents) > 12:
+            st.sidebar.caption(f"Showing 12 of {len(documents)} documents.")
     else:
         st.sidebar.info("No documents ingested yet.")
 
+    with st.sidebar.expander("Maintenance", expanded=False):
+        st.caption("Reset removes the local index and uploaded knowledge-base files.")
+        if st.button("Reset knowledge base", use_container_width=True):
+            knowledge_base.reset()
+            st.warning("Knowledge base reset.")
+            st.rerun()
+
 
 def render_ask_tab() -> None:
-    st.subheader("Ask a Source-Backed Question")
+    st.markdown("### Ask a Source-Backed Question")
     query = st.text_area(
         "Question",
         placeholder="What are the login lockout requirements?",
         height=130,
         key="ask_query",
     )
-    columns = st.columns([1, 1, 4])
+    columns = st.columns([1.2, 1, 5])
     limit = columns[0].slider("Context chunks", min_value=3, max_value=12, value=6)
     ask_clicked = columns[1].button("Ask", type="primary", use_container_width=True)
 
@@ -119,7 +140,7 @@ def render_ask_tab() -> None:
 
 
 def render_generate_tab() -> None:
-    st.subheader("Generate Organized Test Cases")
+    st.markdown("### Generate Organized Test Cases")
     prompt = st.text_area(
         "Generation prompt",
         placeholder="Generate login, password reset, account lockout, and audit test cases.",
@@ -127,7 +148,7 @@ def render_generate_tab() -> None:
         key="generate_prompt",
     )
 
-    controls = st.columns([1, 1, 1, 3])
+    controls = st.columns([1.2, 1.2, 1, 4])
     max_cases = controls[0].slider("Max cases", min_value=3, max_value=25, value=12)
     limit = controls[1].slider("Context chunks", min_value=3, max_value=12, value=8, key="generate_limit")
     generate_clicked = controls[2].button("Generate", type="primary", use_container_width=True)
@@ -154,7 +175,7 @@ def render_generate_tab() -> None:
 
 def render_knowledge_base_tab() -> None:
     knowledge_base = kb()
-    st.subheader("Indexed Documents")
+    st.markdown("### Indexed Documents")
     rows = document_rows(knowledge_base)
     if rows:
         st.dataframe(rows, use_container_width=True, hide_index=True)
@@ -162,7 +183,7 @@ def render_knowledge_base_tab() -> None:
         st.info("No documents have been ingested.")
 
     st.divider()
-    st.subheader("Search the Index")
+    st.markdown("### Search the Index")
     query = st.text_input("Search query", placeholder="password reset expired link")
     if query.strip():
         render_evidence(knowledge_base.search(query, limit=10))
@@ -324,13 +345,201 @@ def sanitize_filename(value: str) -> str:
     return f"{stem}{suffix}"
 
 
+def shorten_text(value: str, max_length: int) -> str:
+    if len(value) <= max_length:
+        return value
+    return value[: max_length - 1].rstrip() + "..."
+
+
 def inject_styles() -> None:
     st.markdown(
         """
         <style>
+        :root {
+            --lr-bg: #f5f7fa;
+            --lr-panel: #ffffff;
+            --lr-ink: #151515;
+            --lr-muted: #626a73;
+            --lr-line: #d9dde3;
+            --lr-soft: #fff1f3;
+            --lr-accent: #E31937;
+            --lr-accent-dark: #9f1230;
+            --lr-charcoal: #24272b;
+        }
+        html, body, [data-testid="stAppViewContainer"] {
+            background: var(--lr-bg);
+        }
+        [data-testid="stHeader"] {
+            background: transparent;
+        }
+        [data-testid="stToolbar"],
+        [data-testid="stDecoration"],
+        .stDeployButton {
+            display: none;
+        }
+        h1, h2, h3, h4, h5, h6,
+        p, label, span,
+        [data-testid="stMarkdownContainer"],
+        [data-testid="stMarkdownContainer"] * {
+            color: var(--lr-ink);
+        }
+        [data-testid="stCaptionContainer"],
+        [data-testid="stCaptionContainer"] *,
+        .st-emotion-cache-1avcm0n,
+        .st-emotion-cache-1avcm0n * {
+            color: var(--lr-muted);
+        }
         .block-container {
-            padding-top: 1.6rem;
+            max-width: 1420px;
+            padding-top: 1.25rem;
             padding-bottom: 2.5rem;
+        }
+        .hero {
+            border: 1px solid var(--lr-line);
+            border-top: 4px solid var(--lr-accent);
+            border-radius: 10px;
+            background: var(--lr-panel);
+            padding: 22px 24px;
+            margin-bottom: 18px;
+            box-shadow: 0 12px 28px rgba(23, 32, 38, 0.06);
+        }
+        .hero h1 {
+            margin: 4px 0 6px;
+            font-size: 1.75rem;
+            line-height: 1.2;
+            letter-spacing: 0;
+            color: var(--lr-ink);
+        }
+        .hero p {
+            margin: 0;
+            color: var(--lr-muted);
+            font-size: 0.98rem;
+            line-height: 1.45;
+        }
+        .eyebrow {
+            color: var(--lr-accent);
+            font-size: 0.77rem;
+            font-weight: 800;
+            letter-spacing: 0;
+            text-transform: uppercase;
+        }
+        [data-testid="stSidebar"] {
+            background: #f0f2f5;
+            border-right: 1px solid var(--lr-line);
+            min-width: 360px;
+            width: 360px;
+        }
+        [data-testid="stSidebar"] > div:first-child {
+            padding: 1.15rem 1.05rem 1.6rem;
+        }
+        [data-testid="stSidebar"] hr {
+            margin: 0.75rem 0;
+        }
+        .sidebar-title {
+            color: var(--lr-ink);
+            font-size: 1.08rem;
+            font-weight: 800;
+            line-height: 1.2;
+            margin-bottom: 2px;
+        }
+        .section-label {
+            margin: 1.05rem 0 0.45rem;
+            color: var(--lr-charcoal);
+            font-size: 0.78rem;
+            font-weight: 850;
+            letter-spacing: 0;
+            text-transform: uppercase;
+        }
+        .kb-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin: 12px 0 6px;
+        }
+        .kb-stat {
+            min-height: 74px;
+            border: 1px solid var(--lr-line);
+            border-radius: 8px;
+            background: var(--lr-panel);
+            padding: 10px 11px;
+            box-shadow: 0 4px 12px rgba(21, 21, 21, 0.04);
+        }
+        .kb-stat span {
+            display: block;
+            color: var(--lr-muted);
+            font-size: 0.74rem;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+        .kb-stat strong {
+            display: block;
+            margin-top: 8px;
+            color: var(--lr-ink);
+            font-size: 1.35rem;
+            line-height: 1;
+        }
+        [data-testid="stFileUploader"] {
+            border: 1px dashed #bccad5;
+            border-radius: 8px;
+            background: #f8fafc;
+            padding: 8px;
+        }
+        [data-testid="stFileUploader"] section,
+        [data-testid="stFileUploaderDropzone"] {
+            background: #ffffff;
+            color: var(--lr-ink);
+        }
+        [data-testid="stFileUploader"] small,
+        [data-testid="stFileUploader"] span,
+        [data-testid="stFileUploader"] p {
+            color: var(--lr-muted);
+        }
+        [data-baseweb="textarea"] textarea,
+        [data-baseweb="input"] input {
+            background: #ffffff;
+            color: var(--lr-ink);
+            border-color: #c8d4dd;
+        }
+        [data-baseweb="textarea"] textarea::placeholder,
+        [data-baseweb="input"] input::placeholder {
+            color: #71808c;
+            opacity: 1;
+        }
+        .stButton > button,
+        .stDownloadButton > button {
+            border-radius: 7px;
+            min-height: 2.45rem;
+            font-weight: 750;
+        }
+        .stButton > button[kind="primary"],
+        .stDownloadButton > button[kind="secondary"] {
+            background: var(--lr-accent);
+            border: 1px solid var(--lr-accent);
+        }
+        .stButton > button[kind="primary"] *,
+        .stDownloadButton > button[kind="secondary"] * {
+            color: #ffffff !important;
+        }
+        .stButton > button[kind="secondary"] {
+            background: #ffffff;
+            border: 1px solid #cfd6de;
+        }
+        .stButton > button[kind="secondary"] * {
+            color: var(--lr-charcoal) !important;
+        }
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 6px;
+            border-bottom: 1px solid var(--lr-line);
+        }
+        .stTabs [data-baseweb="tab"] {
+            border-radius: 8px 8px 0 0;
+            padding: 10px 14px;
+            font-weight: 750;
+            color: var(--lr-muted);
+        }
+        .stTabs [aria-selected="true"] p {
+            color: var(--lr-accent);
+            font-weight: 850;
         }
         [data-testid="stMetric"] {
             background: #f8fafc;
@@ -338,11 +547,26 @@ def inject_styles() -> None:
             border-radius: 8px;
             padding: 12px;
         }
-        [data-testid="stSidebar"] {
-            background: #f4f6f8;
-        }
         div[data-testid="stExpander"] {
             border-radius: 8px;
+            background: var(--lr-panel);
+        }
+        [data-testid="stDataFrame"] {
+            border: 1px solid var(--lr-line);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        @media (max-width: 900px) {
+            [data-testid="stSidebar"] {
+                min-width: auto;
+                width: auto;
+            }
+            .hero {
+                padding: 18px;
+            }
+            .hero h1 {
+                font-size: 1.45rem;
+            }
         }
         </style>
         """,
