@@ -21,7 +21,7 @@ RISK_RE = re.compile(
 )
 REQ_ID_RE = re.compile(r"\b(?:REQ|AC|FR|NFR|BR|US|CR|ST|MAP)[-_][A-Z0-9-]+", re.I)
 TABLE_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]*(?:_TGT|_SRC|_DIM|_FACT|_REF|_CTRL|_CONTROL)?\b")
-FIELD_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*_(?:id|cd|code|amt|ts|date|flag|count|status|key|name|type|pct|percentage|number|reason)\b", re.I)
+FIELD_RE = re.compile(r"\b[A-Za-z][A-Za-z0-9]*_(?:id|cd|code|amt|ts|date|flag|count|status|key|name|type|pct|percentage|number|reason|time|message)\b", re.I)
 
 
 @dataclass
@@ -219,7 +219,7 @@ class LocalLLM:
 
         for result in results:
             source_name = Path(result.chunk.source).name.lower()
-            source_penalty = 0.45 if self._is_training_reference(source_name) else 1.0
+            source_penalty = self._source_extraction_weight(source_name)
             for sentence in self._split_requirement_candidates(result.chunk.text):
                 if self._is_heading_or_title(sentence):
                     continue
@@ -235,6 +235,10 @@ class LocalLLM:
                     score += 1.6
                 if ACTION_RE.search(sentence):
                     score += 0.35
+                if re.search(r"\bsystem\s+shall\b", sentence, re.I):
+                    score += 2.0
+                if re.search(r"\bTS-\d+\b", sentence, re.I):
+                    score -= 1.2
                 candidates.append((score, sentence, result.chunk.source))
 
         if any(not self._is_training_reference(Path(source).name.lower()) for _, _, source in candidates):
@@ -797,6 +801,15 @@ class LocalLLM:
                 "training_data",
             )
         )
+
+    def _source_extraction_weight(self, source_name: str) -> float:
+        if self._is_training_reference(source_name):
+            return 0.45
+        if "test_strategy" in source_name or "strategy" in source_name:
+            return 0.65
+        if "requirement" in source_name or "requirements" in source_name:
+            return 1.35
+        return 1.0
 
     def _unique(self, values: list[str], *, preserve_case: bool = False) -> list[str]:
         seen: set[str] = set()

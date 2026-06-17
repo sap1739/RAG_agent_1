@@ -23,7 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     generate = subcommands.add_parser("generate", help="Generate test cases from local knowledge-base content")
     generate.add_argument("prompt", help="Generation prompt")
-    generate.add_argument("--limit", type=int, default=20, help="Number of retrieved chunks")
+    generate.add_argument("--limit", type=int, default=30, help="Number of retrieved chunks")
     generate.add_argument("--max-cases", type=int, default=12, help="Maximum test cases")
     generate.add_argument("--format", choices=["markdown", "csv"], default="markdown")
     generate.add_argument("--output", help="Optional output file")

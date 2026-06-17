@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import streamlit as st
 
 from localrag.index import KnowledgeBase
@@ -150,7 +151,7 @@ def render_generate_tab() -> None:
 
     controls = st.columns([1.2, 1.2, 1, 4])
     max_cases = controls[0].slider("Max cases", min_value=3, max_value=25, value=12)
-    limit = controls[1].slider("Context chunks", min_value=6, max_value=30, value=20, key="generate_limit")
+    limit = controls[1].slider("Context chunks", min_value=6, max_value=40, value=30, key="generate_limit")
     generate_clicked = controls[2].button("Generate", type="primary", use_container_width=True)
 
     if generate_clicked and prompt.strip():
@@ -202,12 +203,13 @@ def render_evidence(results: list[Any]) -> None:
             "score": round(result.score, 3),
             "bm25": round(result.bm25_score, 3),
             "vector": round(result.vector_score, 3),
+            "semantic": round(result.semantic_score, 3),
             "source": Path(result.chunk.source).name,
             "text": result.chunk.text[:500],
         }
         for result in results
     ]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 
 def render_case_metrics(cases: list[TestCase]) -> None:
@@ -270,25 +272,7 @@ def render_case_table(cases: list[TestCase]) -> None:
     if not cases:
         st.warning("No test cases match the current filters.")
         return
-    rows = [
-        {
-            "test_case_id": case.id,
-            "test_case": case.title,
-            "description": case.description,
-            "steps": "\n".join(f"{index}. {step}" for index, step in enumerate(case.steps, start=1)),
-            "expected_results": case.expected_result,
-            "type": case.test_type,
-            "priority": case.priority,
-            "coverage": case.category,
-            "requirement_id": case.requirement_id,
-            "workflow": case.workflow,
-            "test_data": case.test_data,
-            "automation": case.automation_candidate,
-            "source": Path(case.source).name,
-        }
-        for case in cases
-    ]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(case_rows(cases)), use_container_width=True, hide_index=True)
 
 
 def render_case_details(cases: list[TestCase]) -> None:
@@ -312,10 +296,11 @@ def render_case_details(cases: list[TestCase]) -> None:
 
 def render_downloads(cases: list[TestCase]) -> None:
     llm = LocalLLM()
+    csv_data = pd.DataFrame(case_rows(cases)).to_csv(index=False)
     columns = st.columns([1, 1, 4])
     columns[0].download_button(
         "Download CSV",
-        data=llm.render_csv(cases),
+        data=csv_data,
         file_name="generated_test_cases.csv",
         mime="text/csv",
         use_container_width=True,
@@ -327,6 +312,28 @@ def render_downloads(cases: list[TestCase]) -> None:
         mime="text/markdown",
         use_container_width=True,
     )
+
+
+def case_rows(cases: list[TestCase]) -> list[dict[str, str]]:
+    return [
+        {
+            "test_case_id": case.id,
+            "test_case": case.title,
+            "description": case.description,
+            "steps": "\n".join(f"{index}. {step}" for index, step in enumerate(case.steps, start=1)),
+            "expected_results": case.expected_result,
+            "type": case.test_type,
+            "priority": case.priority,
+            "coverage": case.category,
+            "requirement_id": case.requirement_id,
+            "workflow": case.workflow,
+            "test_data": case.test_data,
+            "automation": case.automation_candidate,
+            "traceability_notes": case.traceability_notes,
+            "source": Path(case.source).name,
+        }
+        for case in cases
+    ]
 
 
 def ingest_uploads(uploaded_files: list[Any]) -> list[Any]:

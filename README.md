@@ -6,14 +6,14 @@ LocalRAG is a fully local knowledge-base and test-case generation framework. It 
 
 - Ingests `.txt`, `.md`, `.csv`, `.json`, `.html`, `.docx`, and basic `.pdf` text.
 - Stores a persistent local knowledge base under `.localrag/`.
-- Retrieves relevant context with a hybrid BM25 plus hashed TF-IDF vector search.
+- Retrieves relevant context with a hybrid local search stack: BM25, hashed vectors, and scikit-learn TF-IDF/TruncatedSVD semantic scoring.
 - Answers questions with source-grounded, extractive reasoning.
 - Generates execution-ready test cases using a QA template: test case, description, steps, expected results, type, priority, data, automation candidacy, and traceability.
 - Exposes both a CLI and a Streamlit browser workbench.
 
 ## Why no external model?
 
-The project intentionally avoids external APIs and model downloads. The built-in `LocalLLM` is a deterministic local QA reasoning engine: it extracts requirements, ranks evidence from retrieved context, identifies data-migration validation facets, expands positive/negative/boundary scenarios, and produces structured test cases with measurable expected results and traceability. This keeps the tool private, auditable, and runnable offline.
+The project intentionally avoids external APIs and model downloads. The built-in `LocalLLM` is a deterministic local QA reasoning engine: it extracts requirements, ranks evidence from retrieved context, identifies data-migration validation facets, expands positive/negative/boundary scenarios, and produces structured test cases with measurable expected results and traceability. Retrieval uses local `scikit-learn` TF-IDF plus latent semantic analysis-style scoring, not hosted embeddings. This keeps the tool private, auditable, and runnable offline.
 
 ## Quick start
 

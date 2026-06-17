@@ -8,6 +8,8 @@ authors = [
   { name = "sap1739" }
 ]
 dependencies = [
+  "pandas>=2.0",
+  "scikit-learn>=1.4",
   "streamlit>=1.30"
 ]
 
