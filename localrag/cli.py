@@ -19,7 +19,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     ask = subcommands.add_parser("ask", help="Ask a question against the local knowledge base")
     ask.add_argument("question", help="Question to answer")
-    ask.add_argument("--limit", type=int, default=6, help="Number of retrieved chunks")
+    ask.add_argument("--limit", type=int, default=8, help="Number of retrieved chunks")
 
     generate = subcommands.add_parser("generate", help="Generate test cases from local knowledge-base content")
     generate.add_argument("prompt", help="Generation prompt")
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "ask":
-        answer = llm.answer(args.question, kb.search(args.question, limit=args.limit))
+        answer = llm.answer(args.question, kb.search(llm.answer_search_query(args.question), limit=args.limit))
         print(answer.answer)
         if answer.sources:
             print("\nSources:")

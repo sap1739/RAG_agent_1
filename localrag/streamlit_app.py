@@ -111,13 +111,14 @@ def render_ask_tab() -> None:
         key="ask_query",
     )
     columns = st.columns([1.2, 1, 5])
-    limit = columns[0].slider("Context chunks", min_value=3, max_value=12, value=6)
+    limit = columns[0].slider("Context chunks", min_value=3, max_value=20, value=8)
     ask_clicked = columns[1].button("Ask", type="primary", use_container_width=True)
 
     if ask_clicked and query.strip():
         knowledge_base = kb()
-        results = knowledge_base.search(query, limit=limit)
-        answer = LocalLLM().answer(query, results)
+        llm = LocalLLM()
+        results = knowledge_base.search(llm.answer_search_query(query), limit=limit)
+        answer = llm.answer(query, results)
         st.session_state["last_answer"] = answer
         st.session_state["last_answer_results"] = results
 
@@ -128,7 +129,8 @@ def render_ask_tab() -> None:
         return
 
     st.markdown("#### Answer")
-    st.success(answer.answer)
+    with st.container(border=True):
+        st.markdown(answer.answer)
 
     st.markdown("#### Sources")
     if answer.sources:

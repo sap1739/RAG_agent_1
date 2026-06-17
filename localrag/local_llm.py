@@ -70,6 +70,14 @@ class LocalLLM:
             "positive negative boundary duplicate count field mapping expected result business rule acceptance criteria"
         )
 
+    def answer_search_query(self, question: str) -> str:
+        if self._is_source_target_question(question):
+            return (
+                f"{question} source target input output source system target system source file target output "
+                "legacy Informatica Oracle Azure Databricks ADB landing outbound workflow application requirement"
+            )
+        return question
+
     def answer(self, question: str, results: list[SearchResult]) -> Answer:
         if not results:
             return Answer(
@@ -78,9 +86,16 @@ class LocalLLM:
                 sources=[],
             )
 
+        filtered_results = self._answer_results(results)
+        entity = self._requested_entity(question)
+        exact_entity_found = self._entity_found(entity, filtered_results)
+
+        if self._is_source_target_question(question):
+            return self._source_target_answer(question, filtered_results, entity, exact_entity_found)
+
         question_terms = set(tokenize(question))
         ranked_sentences: list[tuple[float, str, str]] = []
-        for result in results:
+        for result in filtered_results:
             for sentence in split_sentences(result.chunk.text):
                 if self._is_heading_or_title(sentence):
                     continue
@@ -104,8 +119,163 @@ class LocalLLM:
             selected = [results[0].chunk.text[:700].strip()]
             sources = [results[0].chunk.source]
 
-        response = " ".join(selected)
+        response = self._format_general_answer(selected, entity, exact_entity_found)
         return Answer(question=question, answer=response, sources=sources)
+
+    def _source_target_answer(
+        self,
+        question: str,
+        results: list[SearchResult],
+        entity: str | None,
+        exact_entity_found: bool,
+    ) -> Answer:
+        sources: list[str] = []
+        source_items: list[str] = []
+        target_items: list[str] = []
+        evidence: list[str] = []
+
+        for result in results[:10]:
+            if result.chunk.source not in sources:
+                sources.append(result.chunk.source)
+            chunk_text = result.chunk.text
+            source_items.extend(self._extract_source_items(chunk_text))
+            target_items.extend(self._extract_target_items(chunk_text))
+            for sentence in split_sentences(chunk_text):
+                lowered = sentence.lower()
+                if any(term in lowered for term in ("source", "target", "input", "output", "settlement", "adb", "databricks", "legacy", "landing", "outbound")):
+                    if not self._is_heading_or_title(sentence) and not self._is_low_value_source_target_sentence(sentence):
+                        evidence.append(sentence)
+
+        source_items = self._unique_text(source_items)[:8]
+        target_items = self._unique_text(target_items)[:8]
+        evidence = self._unique_text(evidence)[:5]
+
+        notes: list[str] = []
+        if entity and not exact_entity_found:
+            notes.append(f"I did not find an exact reference to `{entity}` in the indexed knowledge base. The answer below is based on the closest retrieved application/context.")
+        if not source_items:
+            source_items = ["Not explicitly identified in the retrieved context."]
+        if not target_items:
+            target_items = ["Not explicitly identified in the retrieved context."]
+
+        lines = ["### Answer", ""]
+        if notes:
+            lines.extend([f"> {note}" for note in notes])
+            lines.append("")
+        lines.extend(["**Source / Input**"])
+        lines.extend(f"- {item}" for item in source_items)
+        lines.extend(["", "**Target / Output**"])
+        lines.extend(f"- {item}" for item in target_items)
+        if evidence:
+            lines.extend(["", "**Evidence Used**"])
+            lines.extend(f"- {item}" for item in evidence)
+        return Answer(question=question, answer="\n".join(lines), sources=sources)
+
+    def _format_general_answer(self, selected: list[str], entity: str | None, exact_entity_found: bool) -> str:
+        lines = ["### Answer", ""]
+        if entity and not exact_entity_found:
+            lines.extend(
+                [
+                    f"> I did not find an exact reference to `{entity}` in the indexed knowledge base.",
+                    "",
+                ]
+            )
+        if not selected:
+            lines.append("I could not find enough grounded evidence to answer confidently.")
+            return "\n".join(lines)
+        lines.extend(f"- {sentence}" for sentence in selected[:5])
+        return "\n".join(lines)
+
+    def _answer_results(self, results: list[SearchResult]) -> list[SearchResult]:
+        non_training = [
+            result
+            for result in results
+            if not self._is_training_reference(Path(result.chunk.source).name.lower())
+        ]
+        return non_training or results
+
+    def _is_source_target_question(self, question: str) -> bool:
+        lowered = question.lower()
+        return ("source" in lowered and "target" in lowered) or "source and target" in lowered
+
+    def _requested_entity(self, question: str) -> str | None:
+        match = re.search(r"\bfor\s+(.+?)(?:\s+application|\s+app|\?|$)", question, flags=re.I)
+        if match:
+            entity = match.group(1).strip(" .?\"'")
+            return entity if entity else None
+        return None
+
+    def _entity_found(self, entity: str | None, results: list[SearchResult]) -> bool:
+        if not entity:
+            return True
+        needle = entity.lower()
+        return any(
+            needle in result.chunk.text.lower() or needle in Path(result.chunk.source).name.lower()
+            for result in results
+        )
+
+    def _extract_source_items(self, text: str) -> list[str]:
+        items: list[str] = []
+        lowered = text.lower()
+        if "legacy platform" in lowered or "legacy informatica" in lowered:
+            items.append("Legacy Informatica / Oracle / upstream file outputs")
+        if "secure landing folder" in lowered:
+            items.append("Transaction input files from the secure landing folder")
+        if "upstream payment channels" in lowered:
+            items.append("Upstream payment channels: mobile banking, card networks, ATM switch and branch teller systems")
+        for pattern in (
+            r"\bInput_[A-Za-z0-9_]+(?:\.(?:csv|dat|txt|xml|json))",
+            r"\bCore_Settlement_Table\b",
+            r"\bCORE_BANKING\.Settlement\b",
+        ):
+            items.extend(re.findall(pattern, text))
+        for sentence in split_sentences(text):
+            if self._is_low_value_source_target_sentence(sentence):
+                continue
+            if any(term in sentence.lower() for term in ("source file", "input file", "landing/", "legacy", "upstream")):
+                items.append(sentence)
+        return items
+
+    def _extract_target_items(self, text: str) -> list[str]:
+        items: list[str] = []
+        lowered = text.lower()
+        if "new platform" in lowered or "azure databricks" in lowered or "adb target" in lowered:
+            items.append("Azure Databricks Delta/Lakehouse target")
+        for pattern in (
+            r"\bMatched_Transactions_[A-Z0-9_]+\.(?:csv|dat|txt|xml|json)",
+            r"\bUnmatched_Transactions_[A-Z0-9_]+\.(?:csv|dat|txt|xml|json)",
+            r"\bRejected_Transactions_[A-Z0-9_]+\.(?:csv|dat|txt|xml|json)",
+            r"\bReconciliation_Summary_[A-Z0-9_]+\.(?:csv|dat|txt|xml|json)",
+            r"\b[A-Z][A-Z0-9_]*_TGT\b",
+        ):
+            items.extend(re.findall(pattern, text))
+        for sentence in split_sentences(text):
+            if self._is_low_value_source_target_sentence(sentence):
+                continue
+            if any(term in sentence.lower() for term in ("target system", "target output", "outbound/", "publish", "dashboard-ready", "adb target", "databricks")):
+                items.append(sentence)
+        return items
+
+    def _is_low_value_source_target_sentence(self, sentence: str) -> bool:
+        lowered = sentence.lower()
+        if "source files and target outputs" in lowered:
+            return True
+        if re.match(r"^(critical|high|medium|low)\s+[a-z]{2,4}-\d+", lowered):
+            return True
+        return len(sentence) > 180 and any(token in lowered for token in ("input_", "source")) and any(
+            token in lowered for token in ("matched_", "unmatched_", "target", "outbound")
+        )
+
+    def _unique_text(self, values: list[str]) -> list[str]:
+        seen: set[str] = set()
+        unique_values: list[str] = []
+        for value in values:
+            cleaned = re.sub(r"\s+", " ", value).strip(" -|")
+            key = cleaned.lower()
+            if cleaned and key not in seen:
+                seen.add(key)
+                unique_values.append(cleaned)
+        return unique_values
 
     def generate_test_cases(self, prompt: str, results: list[SearchResult], *, max_cases: int = 12) -> list[TestCase]:
         requirements = self._extract_requirements(prompt, results)
