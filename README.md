@@ -8,12 +8,12 @@ LocalRAG is a fully local knowledge-base and test-case generation framework. It 
 - Stores a persistent local knowledge base under `.localrag/`.
 - Retrieves relevant context with a hybrid BM25 plus hashed TF-IDF vector search.
 - Answers questions with source-grounded, extractive reasoning.
-- Generates functional, negative, boundary, integration, and compliance-oriented test cases.
+- Generates execution-ready test cases using a QA template: test case, description, steps, expected results, type, priority, data, automation candidacy, and traceability.
 - Exposes both a CLI and a Streamlit browser workbench.
 
 ## Why no external model?
 
-The project intentionally avoids external APIs and model downloads. The built-in `LocalLLM` is a deterministic local generation engine: it extracts requirements, ranks evidence from retrieved context, expands test ideas from requirement language, and produces structured test cases with traceability. This keeps the tool private, auditable, and runnable offline.
+The project intentionally avoids external APIs and model downloads. The built-in `LocalLLM` is a deterministic local QA reasoning engine: it extracts requirements, ranks evidence from retrieved context, identifies data-migration validation facets, expands positive/negative/boundary scenarios, and produces structured test cases with measurable expected results and traceability. This keeps the tool private, auditable, and runnable offline.
 
 ## Quick start
 
@@ -62,6 +62,21 @@ python -m localrag.cli serve --host 127.0.0.1 --port 8501
 ```
 
 The Streamlit workbench lets you upload files, inspect indexed documents, ask source-backed questions, search retrieved evidence, generate organized test cases, filter by priority/category, and download CSV or Markdown outputs.
+
+Generated test cases include:
+
+- `test_case_id`
+- `test_case`
+- `description`
+- `steps`
+- `expected_results`
+- `type`
+- `priority`
+- `requirement_id`
+- `workflow`
+- `test_data`
+- `automation_candidate`
+- `traceability_notes`
 
 ## Repository layout
 

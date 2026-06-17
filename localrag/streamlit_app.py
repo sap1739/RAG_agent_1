@@ -150,13 +150,14 @@ def render_generate_tab() -> None:
 
     controls = st.columns([1.2, 1.2, 1, 4])
     max_cases = controls[0].slider("Max cases", min_value=3, max_value=25, value=12)
-    limit = controls[1].slider("Context chunks", min_value=3, max_value=12, value=8, key="generate_limit")
+    limit = controls[1].slider("Context chunks", min_value=6, max_value=30, value=20, key="generate_limit")
     generate_clicked = controls[2].button("Generate", type="primary", use_container_width=True)
 
     if generate_clicked and prompt.strip():
         knowledge_base = kb()
-        results = knowledge_base.search(prompt, limit=limit)
-        cases = LocalLLM().generate_test_cases(prompt, results, max_cases=max_cases)
+        llm = LocalLLM()
+        results = knowledge_base.search(llm.generation_search_query(prompt), limit=limit)
+        cases = llm.generate_test_cases(prompt, results, max_cases=max_cases)
         st.session_state["cases"] = cases
         st.session_state["case_results"] = results
 
@@ -211,34 +212,56 @@ def render_evidence(results: list[Any]) -> None:
 
 def render_case_metrics(cases: list[TestCase]) -> None:
     priority_counts = count_by(cases, "priority")
-    category_counts = count_by(cases, "category")
+    type_counts = count_by(cases, "test_type")
+    coverage_counts = count_by(cases, "category")
     columns = st.columns(5)
     columns[0].metric("Total", len(cases))
-    columns[1].metric("High", priority_counts.get("High", 0))
-    columns[2].metric("Medium", priority_counts.get("Medium", 0))
-    columns[3].metric("Security", category_counts.get("Security", 0))
-    columns[4].metric("Negative", category_counts.get("Negative", 0))
+    columns[1].metric("Critical", priority_counts.get("Critical", 0))
+    columns[2].metric("High", priority_counts.get("High", 0))
+    columns[3].metric("Negative", coverage_counts.get("Negative", 0))
+    columns[4].metric("Reconciliation", type_counts.get("Data Reconciliation", 0))
 
 
 def render_case_filters(cases: list[TestCase]) -> list[TestCase]:
     priorities = sorted({case.priority for case in cases})
-    categories = sorted({case.category for case in cases})
+    test_types = sorted({case.test_type for case in cases})
+    coverages = sorted({case.category for case in cases})
     columns = st.columns(3)
     selected_priority = columns[0].multiselect("Priority", priorities, default=priorities)
-    selected_category = columns[1].multiselect("Category", categories, default=categories)
-    text_filter = columns[2].text_input("Filter text", placeholder="audit, reset, boundary")
+    selected_type = columns[1].multiselect("Type", test_types, default=test_types)
+    selected_coverage = columns[2].multiselect("Coverage", coverages, default=coverages)
+    text_filter = st.text_input("Filter text", placeholder="audit, reset, boundary, customer")
+
+    if not selected_priority or not selected_type or not selected_coverage:
+        return []
+
+    selected_priority_set = set(selected_priority)
+    selected_type_set = set(selected_type)
+    selected_coverage_set = set(selected_coverage)
 
     filtered = [
         case
         for case in cases
-        if case.priority in selected_priority and case.category in selected_category
+        if case.priority in selected_priority_set
+        and case.test_type in selected_type_set
+        and case.category in selected_coverage_set
     ]
     if text_filter.strip():
         needle = text_filter.lower()
         filtered = [
             case
             for case in filtered
-            if needle in " ".join([case.title, case.objective, case.expected_result]).lower()
+            if needle
+            in " ".join(
+                [
+                    case.title,
+                    case.description,
+                    case.expected_result,
+                    case.requirement_id,
+                    case.workflow,
+                    case.test_type,
+                ]
+            ).lower()
         ]
     return filtered
 
@@ -249,12 +272,18 @@ def render_case_table(cases: list[TestCase]) -> None:
         return
     rows = [
         {
-            "id": case.id,
-            "title": case.title,
+            "test_case_id": case.id,
+            "test_case": case.title,
+            "description": case.description,
+            "steps": "\n".join(f"{index}. {step}" for index, step in enumerate(case.steps, start=1)),
+            "expected_results": case.expected_result,
+            "type": case.test_type,
             "priority": case.priority,
-            "category": case.category,
-            "objective": case.objective,
-            "expected_result": case.expected_result,
+            "coverage": case.category,
+            "requirement_id": case.requirement_id,
+            "workflow": case.workflow,
+            "test_data": case.test_data,
+            "automation": case.automation_candidate,
             "source": Path(case.source).name,
         }
         for case in cases
@@ -265,13 +294,19 @@ def render_case_table(cases: list[TestCase]) -> None:
 def render_case_details(cases: list[TestCase]) -> None:
     st.markdown("#### Case Details")
     for case in cases:
-        with st.expander(f"{case.id} · {case.priority} · {case.category} · {case.title}"):
-            st.markdown(f"**Objective:** {case.objective}")
+        with st.expander(f"{case.id} · {case.priority} · {case.test_type} · {case.title}"):
+            st.markdown(f"**Description:** {case.description}")
+            st.markdown(f"**Requirement ID:** {case.requirement_id}")
+            st.markdown(f"**Workflow/Table:** {case.workflow}")
             st.markdown(f"**Preconditions:** {case.preconditions}")
+            st.markdown(f"**Test data:** {case.test_data}")
             st.markdown("**Steps:**")
             for index, step in enumerate(case.steps, start=1):
                 st.write(f"{index}. {step}")
-            st.markdown(f"**Expected result:** {case.expected_result}")
+            st.markdown(f"**Expected results:** {case.expected_result}")
+            st.markdown(f"**Reasoning:** {case.reasoning}")
+            st.markdown(f"**Automation candidate:** {case.automation_candidate}")
+            st.markdown(f"**Traceability:** {case.traceability_notes}")
             st.caption(case.source)
 
 

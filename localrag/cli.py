@@ -23,7 +23,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     generate = subcommands.add_parser("generate", help="Generate test cases from local knowledge-base content")
     generate.add_argument("prompt", help="Generation prompt")
-    generate.add_argument("--limit", type=int, default=8, help="Number of retrieved chunks")
+    generate.add_argument("--limit", type=int, default=20, help="Number of retrieved chunks")
     generate.add_argument("--max-cases", type=int, default=12, help="Maximum test cases")
     generate.add_argument("--format", choices=["markdown", "csv"], default="markdown")
     generate.add_argument("--output", help="Optional output file")
@@ -59,7 +59,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "generate":
-        results = kb.search(args.prompt, limit=args.limit)
+        results = kb.search(llm.generation_search_query(args.prompt), limit=args.limit)
         cases = llm.generate_test_cases(args.prompt, results, max_cases=args.max_cases)
         rendered = llm.render_csv(cases) if args.format == "csv" else llm.render_markdown(cases)
         if args.output:
