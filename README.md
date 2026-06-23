@@ -63,6 +63,26 @@ python -m localrag.cli serve --host 127.0.0.1 --port 8501
 
 The Streamlit workbench lets you upload files, inspect indexed documents, ask source-backed questions, search retrieved evidence, generate organized test cases, filter by priority/category, and download CSV or Markdown outputs.
 
+## Windows one-click launcher
+
+On Windows, double-click:
+
+```text
+run_localrag_windows.cmd
+```
+
+Or run it from Command Prompt:
+
+```bat
+run_localrag_windows.cmd
+```
+
+The script creates a local `.venv`, installs `requirements.txt`, and starts the app at:
+
+```text
+http://127.0.0.1:8501
+```
+
 Generated test cases include:
 
 - `test_case_id`
